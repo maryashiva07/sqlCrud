@@ -1,32 +1,163 @@
-const e = require("express");
 const express = require("express");
-const mySql = require("mysql2");
+const mysql = require("mysql2");
+require("dotenv").config();
 
 const app = express();
 
+const PORT = process.env.PORT || 5000;
+
 app.use(express.json());
 
-const db = mySql.createConnection({
-     host:"localhost",
-     user:"root",
-     password:"code@07",
-     database:"myapp"
+
+// MySQL connection pool
+const db = mysql.createPool({
+    host: process.env.DB_HOST,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    port: process.env.DB_PORT
 });
 
-db.connect((err)=>{
-      if(err){
-         console.log("database connection is failed : ", err);
-      }
 
-      console.log("SQL database is connected!");
+// Test database connection
+db.getConnection((err, connection) => {
+
+    if (err) {
+        console.log("Database connection failed:", err);
+        return;
+    }
+
+    console.log("MySQL database connected!");
+
+    connection.release();
 });
 
-app.get("/", (req, res)=>{
-    res.send("Bus booking server is running!");
+//insert
+app.post("/users", (req, res) => {
+
+    const { name, email } = req.body;
+
+    if (!name || !email) {
+        return res.status(400).json({
+            message: "Name and email are required"
+        });
+    }
+
+    const query = `
+        INSERT INTO Users (name, email)
+        VALUES (?, ?)
+    `;
+
+    db.query(query, [name, email], (err, result) => {
+
+        if (err) {
+            console.log("Insertion failed:", err);
+
+            return res.status(500).json({
+                message: "Failed to insert user"
+            });
+        }
+
+        console.log(
+            `User inserted successfully. ID: ${result.insertId}`
+        );
+
+        res.status(201).json({
+            message: "User created successfully",
+            userId: result.insertId
+        });
+    });
 });
 
-const port = 4500;
 
-app.listen(port, ()=>{
-     console.log("Server is running on Port : ", port);
-})
+//update
+app.put("/users/:id", (req, res) => {
+
+    const userId = req.params.id;
+    const { name, email } = req.body;
+
+    if (!name || !email) {
+        return res.status(400).json({
+            message: "Name and email are required"
+        });
+    }
+
+    const query = `
+        UPDATE Users
+        SET name = ?, email = ?
+        WHERE id = ?
+    `;
+
+    db.query(query, [name, email, userId], (err, result) => {
+
+        if (err) {
+            console.log("Update failed:", err);
+
+            return res.status(500).json({
+                message: "Failed to update user"
+            });
+        }
+
+        if (result.affectedRows === 0) {
+            console.log(`Update failed. User ${userId} not found.`);
+
+            return res.status(404).json({
+                message: "User not found"
+            });
+        }
+
+        console.log(`User ${userId} updated successfully.`);
+
+        res.json({
+            message: "User updated successfully"
+        });
+    });
+});
+
+
+//delete
+app.delete("/users/:id", (req, res) => {
+
+    const userId = req.params.id;
+
+    const query = `
+        DELETE FROM Users
+        WHERE id = ?
+    `;
+
+    db.query(query, [userId], (err, result) => {
+
+        if (err) {
+            console.log("Deletion failed:", err);
+
+            return res.status(500).json({
+                message: "Failed to delete user"
+            });
+        }
+
+        if (result.affectedRows === 0) {
+            console.log(`Deletion failed. User ${userId} not found.`);
+
+            return res.status(404).json({
+                message: "User not found"
+            });
+        }
+
+        console.log(`User ${userId} deleted successfully.`);
+
+        res.json({
+            message: "User deleted successfully"
+        });
+    });
+});
+
+
+// Home route
+app.get("/", (req, res) => {
+    res.send("Bus Booking Server is running!");
+});
+
+
+app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+});
